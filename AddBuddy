@@ -1,0 +1,226 @@
+<?php
+session_start();
+
+// Check if user is not logged in, redirect to login page
+if (!isset($_SESSION['username'])) {
+    header("Location: login.php");
+    exit();
+}
+
+$currentUsername = $_SESSION['username'];
+
+// Database connection parameters
+$servername = "localhost";
+$username = "root";
+$password = "";
+$dbname = "buddybunny"; // replace with your actual database name
+
+// Create connection
+$conn = mysqli_connect($servername, $username, $password, $dbname);
+
+// Check connection
+if ($conn->connect_error) {
+    die("Connection failed: " . $conn->connect_error);
+}
+
+// Process form submission
+if ($_SERVER['REQUEST_METHOD'] == 'POST') {
+    // Retrieve form data
+    $name = $_POST['name'];
+    $birthday = $_POST['birthday'];
+    $gender = $_POST['gender'];
+    $numphone = $_POST['numphone'];
+    $email = $_POST['email'];
+    $fav_sport = $_POST['fav_sport'];
+    $fav_food = $_POST['fav_food'];
+    $hobby = $_POST['hobby'];
+    $buddy_status = $_POST['buddy_status'];
+
+    // SQL query to insert new buddy into buddy table
+    $sql = "INSERT INTO buddy (USERNAME, NAME, BIRTHDAY, GENDER, NUMPHONE, EMAIL, FAV_SPORT, FAV_FOOD, HOBBY, BUDDY_STATUS)
+            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)";
+
+    // Prepare statement
+    $stmt = $conn->prepare($sql);
+    $stmt->bind_param("ssssssssss", $currentUsername, $name, $birthday, $gender, $numphone, $email, $fav_sport, $fav_food, $hobby, $buddy_status);
+
+   // Execute statement
+   if ($stmt->execute()) {
+    // Close statement
+    $stmt->close();
+    
+    // Redirect to UserBFF.php after successful insertion
+    header("Location: UserBFF.php");
+    exit();
+    } else {
+        echo "Error: " . $sql . "<br>" . $conn->error;
+    }
+
+    // Close statement
+    $stmt->close();
+}
+
+// Retrieve usernames from accepted requests
+$sql_requests = "SELECT username_requester FROM request WHERE username_add = ? AND request_status = 'accepted'";
+$stmt_requests = $conn->prepare($sql_requests);
+$stmt_requests->bind_param("s", $currentUsername);
+$stmt_requests->execute();
+$result_requests = $stmt_requests->get_result();
+$stmt_requests->close();
+
+// Close connection
+$conn->close();
+?>
+
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Add Buddy Biodata</title>
+    <link href="https://unpkg.com/boxicons@2.0.7/css/boxicons.min.css" rel="stylesheet" />
+    <link rel="stylesheet" href="style.css">
+    <style>
+        body {
+            font-family: Times, sans-serif;
+            background-color: #f4f4f9;
+            margin: 0;
+            padding: 0;
+        }
+        .container {
+            max-width: 400px;
+            margin: 20px auto;
+            background-color: white;
+            padding: 20px;
+            border-radius: 10px;
+            box-shadow: 0 0 10px rgba(0,0,0,0.1);
+            display:block;
+        }
+        .bff-card {
+            text-align: center;
+        }
+        .bff-card h1 {
+            margin-bottom: 20px;
+        }
+        form {
+            display: grid;
+            grid-template-columns: 1fr 2fr;
+            gap: 10px 20px;
+        }
+        form label {
+            text-align: right;
+            padding-top: 10px;
+        }
+        form select, form button {
+            padding: 10px;
+            border: 1px solid #ccc;
+            border-radius: 5px;
+            width: 100%;
+            box-sizing: border-box;
+        }
+        form select:focus {
+            border-color: #4CAF50;
+        }
+        form button {
+            grid-column: span 2;
+            background-color: #4CAF50;
+            color: white;
+            border: none;
+            cursor: pointer;
+            padding: 10px;
+            border-radius: 5px;
+            width: 100%;
+            box-sizing: border-box;
+            font-size: 16px;
+        }
+        form button:hover {
+            background-color: #45a049;
+        }
+    </style>
+</head>
+<body>
+<header>
+    <img src="Logo.png" alt="Bunny Logo" class="bunny-logo">
+    <form action="UserSearchFriend.php" method="GET" class="search-form">
+            <button type="submit" class="search-button">Search Your Friend</button>
+    </form>
+</header>
+<div class="sidebar open">
+    <ul class="nav-list">
+        <li>
+            <a href="UserProfile.php">
+                <i class="bx bx-user"></i>
+                <span class="links_name">Profile</span>
+            </a>
+            <span class="tooltip">Profile</span>
+        </li>
+        <li>
+            <a href="UserFriendRequest.php">
+                <i class='bx bxs-user-plus'></i>
+                <span class="links_name">Friend Request</span>
+            </a>
+            <span class="tooltip">Friend Request</span>
+        </li>
+        <li>
+            <a id="profile-nav"  href="UserBFF.php">
+                <i class='bx bxs-happy-heart-eyes'></i>
+                <span class="links_name">BFF</span>
+            </a>
+            <span class="tooltip">BFF</span>
+        </li>
+        <li>
+            <a href="UserWishFriend.php">
+                <i class='bx bxs-cake'></i>
+                <span class="links_name">Wish Friend</span>
+            </a>
+            <span class="tooltip">Wish Friend</span>
+        </li>
+        <li class="profile">
+            <a href="index.php">
+                <i class='bx bx-log-out'></i>
+                <span class="links_name">Log Out</span>
+            </a>
+            <span class="tooltip">Log Out</span>
+        </li>
+    </ul>
+</div>
+<section class="home-section">
+    <div class="container">
+        <div class="bff-card"> 
+            <h1>Add Buddy Biodata</h1>
+            <form action="<?php echo htmlspecialchars($_SERVER["PHP_SELF"]); ?>" method="POST">
+                <label for="name">Select Buddy:</label>
+                <select id="name" name="name" required>
+                    <?php
+                    while ($row = $result_requests->fetch_assoc()) {
+                        echo '<option value="' . htmlspecialchars($row['username_requester']) . '">' . htmlspecialchars($row['username_requester']) . '</option>';
+                    }
+                    ?>
+                </select>
+                <label for="birthday">Birthday:</label>
+                <input type="date" id="birthday" name="birthday" required>
+                <label for="gender">Gender:</label>
+                <select id="gender" name="gender" required>
+                    <option value="" disabled selected>Select gender</option>
+                    <option value="Male">Male</option>
+                    <option value="Female">Female</option>
+                </select>
+                <label for="numphone">Phone Number:</label>
+                <input type="text" id="numphone" name="numphone" required>
+                <label for="email">Email:</label>
+                <input type="email" id="email" name="email" required>
+                <label for="fav_sport">Favorite Sport:</label>
+                <input type="text" id="fav_sport" name="fav_sport">
+                <label for="fav_food">Favorite Food:</label>
+                <input type="text" id="fav_food" name="fav_food">
+                <label for="hobby">Hobby:</label>
+                <input type="text" id="hobby" name="hobby">
+                <label for="buddy_status">Buddy Status:</label>
+                <input type="text" id="buddy_status" name="buddy_status">
+                <button type="submit" class="custom-button">SAVE BUDDY BIODATA</button>
+            </form>
+        </div>
+    </div>
+</section>
+</body>
+</html>
